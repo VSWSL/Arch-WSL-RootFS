@@ -27,8 +27,7 @@ RUN systemctl mask \
         systemd-networkd-wait-online.service \
         systemd-resolved.service \
         tmp.mount \
-    && systemctl enable pacman-init.service \
-    && systemctl --global enable systemd-tmpfiles-setup.service
+    && systemctl enable pacman-init.service
 
 # Leave out what every installation has to create for itself, and the cache.
 # This has to stay the last step.

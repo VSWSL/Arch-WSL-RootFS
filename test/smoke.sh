@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests a built rootfs as far as Linux allows: contents, first boot, user
-# setup, pacman, languages and the links for graphical apps.
+# setup, pacman and languages.
 # Usage: test/smoke.sh rootfs.tar.gz
 # Needs Docker and root in the container (--privileged). Windows, WSLg and the
 # launcher app are not covered.
@@ -51,8 +51,10 @@ create_user='
 boot_systemd() {
     cleanup
     docker run -d --name "$box" --privileged --cgroupns=private --tmpfs /run "$image" bash -c '
-        mkdir -p /mnt/wslg/.X11-unix /mnt/wslg/runtime-dir/pulse
-        touch /mnt/wslg/runtime-dir/wayland-0 /mnt/wslg/runtime-dir/wayland-0.lock
+        # WSL mounts the X11 socket of WSLg like this before it starts systemd.
+        mkdir -p /mnt/wslg/.X11-unix /tmp/.X11-unix
+        touch /mnt/wslg/.X11-unix/X0
+        mount --bind -o ro /mnt/wslg/.X11-unix /tmp/.X11-unix
         exec /sbin/init' > /dev/null
     # Wait for the boot to settle. "degraded" is judged by the checks below.
     timeout 120 docker exec "$box" bash -c \
@@ -60,22 +62,18 @@ boot_systemd() {
 }
 systemd_checks() {
     check "systemd finishes booting" in_box 'systemctl is-system-running | grep -E "running|degraded"'
-    echo "      failed units: $(in_box 'systemctl list-units --failed --plain --no-legend' | awk '{print $1}' | xargs)"
     for unit in systemd-networkd NetworkManager systemd-resolved; do
         check "$unit stays off" in_box "! systemctl is-active $unit.service"
     done
     check "/tmp is not replaced at boot" in_box '! mountpoint -q /tmp'
-    check "WSLg's X11 socket is linked into /tmp" \
-        in_box 'test "$(readlink /tmp/.X11-unix)" = /mnt/wslg/.X11-unix'
+    check "the X11 socket for graphical apps survives the boot" in_box 'test -e /tmp/.X11-unix/X0'
+    check "no units failed" in_box '! systemctl list-units --failed --plain --no-legend | grep .'
 }
 session_checks() {
     check "a login session starts for the new user" in_box '
         loginctl enable-linger tester
-        for _ in $(seq 30); do test -L /run/user/1000/wayland-0 && break; sleep 1; done
+        for _ in $(seq 30); do systemctl is-active -q user@1000.service && break; sleep 1; done
         systemctl is-active user@1000.service'
-    check "WSLg's Wayland and sound sockets are linked for the user" in_box '
-        test "$(readlink /run/user/1000/wayland-0)" = /mnt/wslg/runtime-dir/wayland-0 &&
-        test "$(readlink /run/user/1000/pulse)" = /mnt/wslg/runtime-dir/pulse'
 }
 finish() {
     echo
@@ -87,10 +85,11 @@ finish() {
 }
 
 check "no private pacman key" not_in_archive '^etc/pacman\.d/gnupg/(private-keys-v1\.d|openpgp-revocs\.d)/.'
+check "no machine ID is shipped" docker run --rm "$image" \
+    bash -c 'test -e /etc/machine-id && ! test -s /etc/machine-id'
 
 boot_systemd
 systemd_checks
-check "no units failed" in_box '! systemctl list-units --failed --plain --no-legend | grep .'
 check "the installation got its own machine ID" in_box 'grep -qE "^[0-9a-f]{32}$" /etc/machine-id'
 
 check "the launcher can create the user" in_box "$create_user"
@@ -99,8 +98,8 @@ check "the user can use sudo" in_box \
 session_checks
 
 check "the installation made its own pacman key" in_box '
-    for _ in $(seq 60); do systemctl is-active -q pacman-init && break; sleep 1; done
-    systemctl is-active pacman-init && ls /etc/pacman.d/gnupg/private-keys-v1.d/*.key'
+    for _ in $(seq 60); do systemctl is-active -q pacman-init || break; sleep 1; done
+    systemctl show -p Result pacman-init | grep -x Result=success && ls /etc/pacman.d/gnupg/private-keys-v1.d/*.key'
 check "the removed community repository is not configured" in_box '! grep -E "^\[(community|testing)\]" /etc/pacman.conf'
 check "pacman can update" in_box 'pacman -Syu --noconfirm'
 check "pacman can install a signed package" in_box 'pacman -S --noconfirm tree && tree --version'
