@@ -9,8 +9,9 @@ RUN pacman -Syu --noconfirm
 
 # The base image leaves out translations, locale sources and man pages, and its
 # packages keep missing them after pacman.conf is replaced. Install them again
-# to get the complete files.
-RUN pacman -Qqn | pacman -S --noconfirm -
+# to get the complete files. "filesystem" owns /etc/hosts and /etc/resolv.conf,
+# which Docker keeps read only during a build.
+RUN pacman -Qqn | grep -vx filesystem | pacman -S --noconfirm -
 
 RUN pacman -S --needed --noconfirm sudo nano vim git base-devel wget curl
 

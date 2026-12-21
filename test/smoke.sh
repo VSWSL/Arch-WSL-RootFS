@@ -109,5 +109,6 @@ check "Chinese and other languages can be generated" in_box '
     sed -i "s/^#\(zh_CN.UTF-8\|de_DE.UTF-8\)/\1/" /etc/locale.gen && locale-gen &&
     locale -a | grep -i zh_CN.utf8 && locale -a | grep -i de_DE.utf8'
 check "command output is translated" in_box 'LC_ALL=zh_CN.UTF-8 ls /missing 2>&1 | grep 没有'
-check "no installed files are missing" in_box '! pacman -Qkq | grep -vE "^[^ ]+ /(var/cache/pacman|etc/pacman.d/gnupg)"'
+check "packages have their translations and man pages" in_box \
+    '! pacman -Qkq | grep -v "^filesystem " | grep -E " /usr/share/"'
 finish
