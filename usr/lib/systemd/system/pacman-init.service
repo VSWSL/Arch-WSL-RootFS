@@ -1,0 +1,13 @@
+[Unit]
+Description=Create this installation's own pacman signing key
+# The image ships without a private key, so that no two installations share one.
+ConditionDirectoryNotEmpty=!/etc/pacman.d/gnupg/private-keys-v1.d
+
+# This takes a few seconds, and WSL opens no shell until the boot is complete.
+# With this type the boot does not wait for it. pacman works in the meantime.
+[Service]
+Type=exec
+ExecStart=/bin/sh -c 'pacman-key --init && pacman-key --populate archlinux'
+
+[Install]
+WantedBy=multi-user.target
