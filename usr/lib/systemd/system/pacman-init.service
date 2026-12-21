@@ -1,0 +1,13 @@
+[Unit]
+Description=Create this installation's own pacman signing key
+# The image ships without a private key, so that no two installations share one.
+ConditionDirectoryNotEmpty=!/etc/pacman.d/gnupg/private-keys-v1.d
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate archlinux
+
+[Install]
+WantedBy=multi-user.target

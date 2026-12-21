@@ -5,3 +5,5 @@ Dockerfile
 .gitignore
 version.txt
 Dockerfile.*
+
+test
