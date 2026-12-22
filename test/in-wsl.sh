@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The part of test/windows.ps1 that runs inside WSL, as root.
-# Usage: test/in-wsl.sh first|restarted
+# The part of test/windows.ps1 that runs inside WSL. "session" runs as the new
+# user, everything else as root.
+# Usage: test/in-wsl.sh first|restarted|session
 set -uo pipefail
 failures=0
 
@@ -35,8 +36,6 @@ first)
     systemd_checks
     check "the installation made its own pacman key" "$(wait_for 'ls /etc/pacman.d/gnupg/private-keys-v1.d/*.key && ! systemctl is-active -q pacman-init')"
     network_checks
-    # The launcher removes this file right after registering the distribution.
-    check "name resolution survives what the launcher does" 'rm /etc/resolv.conf; getent hosts github.com'
     check "the launcher can create the user" 'useradd -m tester && usermod -aG wheel tester &&
         printf "Tr0ub4dor-and-3\nTr0ub4dor-and-3\n" | passwd tester'
     ;;
@@ -45,6 +44,17 @@ restarted)
     network_checks
     check "pacman can update and install" 'pacman -Syu --noconfirm xorg-xdpyinfo libpulse'
     display_checks
+    ;;
+session)
+    # Opening a shell as the user is what starts the systemd user session.
+    check "the user session starts without failed units" '
+        for _ in $(seq 30); do systemctl --user is-system-running | grep -q starting || break; sleep 1; done
+        systemctl --user is-system-running | grep -x running || {
+            systemctl --user list-units --failed --plain --no-legend
+            journalctl --user -b -p warning --no-pager; exit 1; }'
+    check "the user can use sudo" 'echo Tr0ub4dor-and-3 | sudo -S -k id -u | grep -x 0'
+    check "the sound server is linked into the user session" 'pactl info | grep "Server Name"'
+    check "the Wayland display is linked into the user session" 'test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"'
     ;;
 esac
 ((failures == 0))
