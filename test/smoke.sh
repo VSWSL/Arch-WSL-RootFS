@@ -2,8 +2,8 @@
 # Tests a built rootfs as far as Linux allows: contents, first boot, user
 # setup, pacman and languages.
 # Usage: test/smoke.sh rootfs.tar.gz
-# Needs Docker and root in the container (--privileged). Windows, WSLg and the
-# launcher app are not covered.
+# Needs Docker and root in the container (--privileged). test/windows.ps1 covers
+# what only real WSL can show.
 set -euo pipefail
 
 archive=$1
