@@ -1,0 +1,40 @@
+name: Windows probe
+on:
+  push:
+    branches: [claude/windows-test]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          run-id: 50912635132
+          github-token: ${{ github.token }}
+          name: rootfs.amd64
+      - name: Probe
+        shell: pwsh
+        env:
+          WSL_UTF8: 1
+        run: |
+          function T($n, [scriptblock]$b) { Write-Output "=== $n"; $s=Get-Date; & $b 2>&1 | ForEach-Object { "$_" }; Write-Output "--- exit $LASTEXITCODE after $([int]((Get-Date)-$s).TotalSeconds)s" }
+          T 'version' { wsl --version }
+          T 'status' { wsl --status }
+          T 'update' { wsl --update --web-download }
+          T 'version' { wsl --version }
+          T 'import' { wsl --import wtest "$env:RUNNER_TEMP\wtest" rootfs.amd64.tar.gz --version 2 }
+          T 'list' { wsl -l -v }
+          T 'first' { wsl -d wtest -u root -- uname -a }
+          T 'state' { wsl -d wtest -u root -- bash -c 'systemctl is-system-running; systemctl list-units --failed --no-pager; cat /etc/machine-id; ls -la /etc/resolv.conf /tmp/.X11-unix /mnt/wslg; cat /etc/resolv.conf; mount | grep -E "X11|wslg|cgroup|binfmt"; systemd-detect-virt; ls /run/systemd/generator* -R; systemctl status pacman-init --no-pager' }
+          T 'journal' { wsl -d wtest -u root -- bash -c 'journalctl -b -p warning --no-pager | tail -40; dmesg | tail -30' }
+          T 'net' { wsl -d wtest -u root -- bash -c 'pacman -Sy --noconfirm && getent hosts archlinux.org' }
+          T 'interop' { wsl -d wtest -u root -- cmd.exe /c ver }
+          exit 0
