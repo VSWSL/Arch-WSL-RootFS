@@ -1,0 +1,56 @@
+name: Sim fail
+on:
+  push:
+    branches: [claude/windows-probe]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: true
+  windows:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    continue-on-error: true
+    outputs:
+      result: ${{ steps.test.outputs.result }}
+    env:
+      WHAT: fail
+    steps: &steps
+      - uses: actions/checkout@v6
+      - id: test
+        shell: pwsh
+        run: |
+          $result = 'failed'
+          try {
+            if ($env:WHAT -eq 'freeze') { sleep 600 }
+            if ($env:WHAT -eq 'fail') { throw 'Some checks failed' }
+            $result = 'passed'
+          } finally { "result=$result" >> $env:GITHUB_OUTPUT }
+  windows-again:
+    needs: windows
+    if: ${{ !cancelled() && needs.windows.result != 'skipped' && !needs.windows.outputs.result }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    continue-on-error: true
+    outputs:
+      result: ${{ steps.test.outputs.result }}
+    env:
+      WHAT: pass
+    steps: *steps
+  windows-result:
+    needs: [windows, windows-again]
+    if: ${{ !cancelled() && needs.windows.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    env:
+      RESULT: ${{ needs.windows.outputs.result || needs.windows-again.outputs.result }}
+    steps:
+      - run: echo "${{ needs.windows.result }} / ${{ needs.windows-again.result }} / $RESULT"; [ "$RESULT" = passed ]
+  release:
+    needs: [build, windows-result]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.windows-result.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo would release
