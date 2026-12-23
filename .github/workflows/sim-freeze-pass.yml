@@ -23,12 +23,14 @@ jobs:
       - id: test
         shell: pwsh
         run: |
-          $result = 'failed'
           try {
             if ($env:WHAT -eq 'freeze') { sleep 600 }
             if ($env:WHAT -eq 'fail') { throw 'Some checks failed' }
-            $result = 'passed'
-          } finally { "result=$result" >> $env:GITHUB_OUTPUT }
+            'result=passed' >> $env:GITHUB_OUTPUT
+          } catch {
+            'result=failed' >> $env:GITHUB_OUTPUT
+            throw
+          }
   windows-again:
     needs: windows
     if: ${{ !cancelled() && needs.windows.result != 'skipped' && !needs.windows.outputs.result }}
